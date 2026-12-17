@@ -237,3 +237,9 @@ android_limit_app/
 - [AOSP / Android 10のDevicePolicyManager実装](https://github.com/aosp-mirror/platform_frameworks_base/blob/android10-release/core/java/android/app/admin/DevicePolicyManager.java)：DNS接続確認がアプリ側で行われることを確認。Manifestの通信権限とワーカースレッドを使用します。
 
 今回の環境での具体的な検証結果は、付属の `VERIFICATION.md` を参照してください。
+
+## アプリアイコン
+
+0.1.6-beta で、Android ロボットと禁止マークを組み合わせたアイコンに変更しました。アプリ名、パッケージ名、制限の動作は従来どおりです。
+
+The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).

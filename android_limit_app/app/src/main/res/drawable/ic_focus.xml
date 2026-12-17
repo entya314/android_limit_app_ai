@@ -1,7 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Android robot is modified from work created and shared by Google
+     and used according to the Creative Commons 3.0 Attribution License.
+     https://creativecommons.org/licenses/by/3.0/ -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#096F64" android:pathData="M0,0h48v48h-48z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M13,12h24v5h-19v6h15v5h-15v10h-5z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1980" android:viewportHeight="1980">
+    <!-- 直径64dpの禁止マークを、アダプティブアイコンの安全領域（直径66dp）に収めます。 -->
+    <group android:translateX="363" android:translateY="363">
+        <path android:strokeColor="#A4C639" android:strokeWidth="18"
+            android:strokeLineCap="round" android:pathData="M488,213 L540,295 M766,213 L714,295" />
+        <path android:fillColor="#A4C639" android:fillType="evenOdd"
+            android:pathData="M427,429 C432,328 520,251 627,251 C734,251 822,328 827,429 Z
+                M529,349 a19,19 0,1 0,38,0 a19,19 0,1 0,-38,0 Z
+                M687,349 a19,19 0,1 0,38,0 a19,19 0,1 0,-38,0 Z" />
+        <path android:fillColor="#A4C639"
+            android:pathData="M425,453 H829 V789 Q829,847 771,847 H483 Q425,847 425,789 Z" />
+        <path android:strokeColor="#A4C639" android:strokeWidth="92"
+            android:strokeLineCap="round"
+            android:pathData="M357,503 V709 M897,503 V709 M543,811 V982 M711,811 V982" />
+        <path android:strokeColor="#FF0000" android:strokeWidth="108"
+            android:pathData="M95,627 A532,532 0,1 0,1159,627 A532,532 0,1 0,95,627 Z
+                M251,251 L1003,1003" />
+    </group>
 </vector>

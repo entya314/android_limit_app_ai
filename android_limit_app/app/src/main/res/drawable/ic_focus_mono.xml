@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13以降のテーマアイコン。単色でも斜線とロボットを区別できるように余白を取ります。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1980" android:viewportHeight="1980">
+    <group android:translateX="363" android:translateY="363">
+        <path android:strokeColor="#000000" android:strokeWidth="108"
+            android:pathData="M95,627 A532,532 0,1 0,1159,627 A532,532 0,1 0,95,627 Z
+                M251,251 L1003,1003" />
+        <clip-path android:pathData="M0,140 V1254 H1114 Z M140,0 H1254 V1114 Z" />
+        <path android:strokeColor="#000000" android:strokeWidth="28"
+            android:strokeLineCap="round" android:pathData="M488,213 L540,295 M766,213 L714,295" />
+        <path android:fillColor="#000000" android:fillType="evenOdd"
+            android:pathData="M427,422 C432,328 520,251 627,251 C734,251 822,328 827,422 Z
+                M522,349 a26,26 0,1 0,52,0 a26,26 0,1 0,-52,0 Z
+                M680,349 a26,26 0,1 0,52,0 a26,26 0,1 0,-52,0 Z" />
+        <path android:fillColor="#000000"
+            android:pathData="M429,462 H825 V789 Q825,847 767,847 H487 Q429,847 429,789 Z" />
+        <path android:strokeColor="#000000" android:strokeWidth="92"
+            android:strokeLineCap="round"
+            android:pathData="M345,508 V709 M909,508 V709 M543,811 V982 M711,811 V982" />
+    </group>
+</vector>
