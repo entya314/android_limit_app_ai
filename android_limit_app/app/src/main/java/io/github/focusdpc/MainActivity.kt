@@ -207,7 +207,8 @@ class MainActivity : Activity() {
         notice.text = buildList {
             if (phone.dnsPending) add(getString(R.string.dns_pending))
             if (phone.updatePending) add(getString(R.string.install_pending))
-            if (!net && !configured) add(getString(R.string.window_dns_required))
+            if (!net && phone.linkedDns) add(getString(R.string.linked_dns_active))
+            else if (!net && !configured) add(getString(R.string.window_dns_required))
             if (phone.failures.isNotEmpty()) add(getString(R.string.failed_apps, phone.failures.joinToString()))
             if (phone.suspended.isNotEmpty()) add(getString(R.string.held_apps, phone.suspended.joinToString()))
         }.joinToString("\n")

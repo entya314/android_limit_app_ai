@@ -37,11 +37,17 @@ class InstallMaintenanceProvider : ContentProvider() {
                     val success = manager.restorePackage(requireNotNull(arg))
                     InstallMaintenanceController.Result(success, if (success) "RESTORED" else "NOT_RESTORED")
                 }
-                "close" -> app.installMaintenance.close()
+                "close" -> {
+                    val result = manager.close()
+                    if (result.success && !app.phone.finishDns().success) {
+                        InstallMaintenanceController.Result(false, "DNS_RESTORE_FAILED")
+                    } else result
+                }
                 else -> throw IllegalArgumentException("Unknown maintenance command")
             }
             val json = JSONObject().put("success", result.success).put("code", result.code)
                 .put("remainingSeconds", result.remainingSeconds)
+                .put("dnsPaused", result.code in setOf("OPENED", "OPEN", "PHONE_OPEN") && manager.hasDnsRecord())
                 .put("suspended", org.json.JSONArray(manager.suspended().sorted()))
                 .put("failed", org.json.JSONArray(manager.failedPackages().sorted())).toString()
             // contentコマンドのBundle表示に含まれる記号やロケールに左右されない応答形式です。

@@ -25,6 +25,8 @@ if case=='missing': print('Error: provider not found'); sys.exit(0)
 if case=='bad_payload': print('Result: Bundle[{payload=not-json}]'); sys.exit(0)
 if case=='native_failure': print('Error: transport disconnected',file=sys.stderr); sys.exit(1)
 result={'success':True,'code':'OPENED','remainingSeconds':1800}
+if case=='open': result.update(dnsPaused=True)
+if case=='dns_failure': result.update(success=False,code='DNS_RESTORE_FAILED',remainingSeconds=0)
 if case=='restore':
     assert args[-3:]==['restore','--arg','io.github.focusdpc.fixture']
     result.update(code='RESTORED',remainingSeconds=0)
@@ -64,7 +66,7 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
     cases = [('open', 'Open', True), ('already', 'Open', True), ('status', 'Status', True),
              ('close', 'Close', True), ('restore', 'Restore', True), ('phone', 'Status', True), ('multiple', 'Open', False), ('missing', 'Open', False),
              ('bad_payload', 'Open', False), ('native_failure', 'Open', False),
-             ('restore_failed', 'Open', False), ('not_owner', 'Open', False), ('unknown', 'Open', False)]
+             ('dns_failure', 'Close', False), ('restore_failed', 'Open', False), ('not_owner', 'Open', False), ('unknown', 'Open', False)]
     with tempfile.TemporaryDirectory(prefix='focusdpc-pc-test-') as directory:
         folder = Path(directory)
         adb = folder / 'adb'
@@ -85,6 +87,12 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
                 assert len(commands) == 1, 'Multiple devices must not receive a modification command'
             else:
                 assert commands[1][commands[1].index('--method')+1] == action.lower(), commands
+                if case == 'open':
+                    assert 'NextDNS is temporarily paused' in result.stdout
+                if case == 'already':
+                    assert 'older version' in result.stdout
+                if case == 'dns_failure':
+                    assert 'Installation is BLOCKED' in result.stdout and 'pending' in result.stdout
                 if case == 'phone':
                     assert 'Suspended: io.github.focusdpc.fixture' in result.stdout
                     assert 'Both new installs' not in result.stdout

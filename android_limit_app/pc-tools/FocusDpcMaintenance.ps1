@@ -80,11 +80,12 @@ try {
     $response = $json | ConvertFrom-Json
     if ($response.success -ne $true) {
         $help = switch ($response.code) {
-            'PHONE_ACTIVE' { 'Close the phone update window first.' }
+            'PHONE_ACTIVE' { 'Close the phone search or update window first.' }
             'NOT_RESTORED' { 'Check the package name and close the phone update window first.' }
             'NOT_OWNER' { 'FocusDPC is not the Device Owner.' }
             'NOT_BLOCKED' { 'Apply policies in FocusDPC before requesting temporary access.' }
             'FAILED_BLOCKED' { 'The request failed. Installation is blocked. Check alarm permissions and the phone state.' }
+            'DNS_RESTORE_FAILED' { 'Installation is BLOCKED. NextDNS restoration is pending. Check connectivity and run BlockInstall.cmd again.' }
             'RESTORE_FAILED' { 'Restoration could not be confirmed. Keep the phone connected and run BlockInstall.cmd again.' }
             default { 'Check the phone and run MaintenanceStatus.cmd.' }
         }
@@ -94,7 +95,7 @@ try {
     switch ($response.code) {
         'PHONE_OPEN' { Write-Host 'Phone update window active. New apps are subject to suspension.' }
         'RESTORED' { Write-Host "Released suspension for $PackageName" }
-        'OPENED' { Write-Host 'Temporary installation access started. Device Owner and DNS settings remain active.' }
+        'OPENED' { Write-Host 'Temporary installation access started. Device Owner remains active.' }
         'OPEN' { Write-Host 'Temporary access is already active. Its original deadline has NOT been extended.' }
         'BLOCKED' { Write-Host 'App installation is BLOCKED.' }
         'UNRESTRICTED' { Write-Host 'Installation is unrestricted. No temporary window is active. Apply policies in FocusDPC.' }
@@ -103,6 +104,13 @@ try {
     foreach ($name in $response.suspended) { Write-Host "Suspended: $name" }
     foreach ($name in $response.failed) { Write-Warning "Could not suspend: $name" }
     if ($response.remainingSeconds -gt 0) {
+        if ($response.dnsPaused -eq $true) {
+            Write-Host 'NextDNS is temporarily paused. The phone will restore it after blocking installation.'
+        } elseif ($null -eq $response.dnsPaused) {
+            Write-Warning 'This older version does not pause NextDNS. Update FocusDPC to 0.1.5-beta or later.'
+        } else {
+            Write-Host 'No NextDNS pause recorded for this window.'
+        }
         Write-Host "Remaining seconds: $($response.remainingSeconds)"
         Write-Host 'The PHONE restores the restriction automatically. USB may be disconnected.'
         if ($response.code -ne 'PHONE_OPEN') { Write-Host 'Both new installs and updates are allowed during this window.' }

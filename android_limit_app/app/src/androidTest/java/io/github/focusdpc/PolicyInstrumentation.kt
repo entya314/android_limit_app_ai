@@ -134,9 +134,29 @@ class PolicyInstrumentation : Instrumentation() {
                     // テストの後片付けはDevice Owner自体を解除しません。
                     check(state.deviceOwner == true)
                 }
+                "fixture_dns" -> {
+                    // 使い捨てAVD上でのみ、外部TLSサーバーなしで初期状態を作ります。
+                    val host = "focusdpc-offline-test.dns.nextdns.io"
+                    dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+                    try {
+                        for (setting in listOf("private_dns_specifier $host", "private_dns_mode hostname")) {
+                            val fd = uiAutomation.executeShellCommand("settings put global $setting")
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use {
+                                check(it.readText().isBlank())
+                            }
+                        }
+                    } finally {
+                        dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+                    }
+                    check(dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME)
+                    check(dpm.getGlobalPrivateDnsHost(admin) == host)
+                    check(userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS))
+                }
                 "phone_open" -> {
                     val app = targetContext.applicationContext as FocusDpcApplication
-                    val dns = dpm.getGlobalPrivateDnsMode(admin)
+                    val hadNextDns = dpm.getGlobalPrivateDnsHost(admin)?.endsWith(".dns.nextdns.io") == true &&
+                        dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
+                    val searches = app.phone.state().internetLeft
                     // 使い捨てエミュレータで同日に繰り返すため、更新回数だけを初期化します。
                     check(app.createDeviceProtectedStorageContext()
                         .getSharedPreferences("quota_UPDATE", 0).edit().clear().commit())
@@ -147,7 +167,12 @@ class PolicyInstrumentation : Instrumentation() {
                     check(state.updatesLeft == 0)
                     check(!userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
                     check(app.installMaintenance.open().code == "PHONE_ACTIVE")
-                    check(dpm.getGlobalPrivateDnsMode(admin) == dns)
+                    check(state.internetLeft == searches)
+                    check(state.linkedDns == hadNextDns)
+                    check(userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS))
+                    if (hadNextDns) {
+                        check(dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC)
+                    }
                 }
                 "phone_closed" -> {
                     val app = targetContext.applicationContext as FocusDpcApplication
@@ -155,7 +180,10 @@ class PolicyInstrumentation : Instrumentation() {
                     check(!dpm.isPackageSuspended(admin, "io.github.focusdpc.test"))
                     app.phone.change(Access.UPDATE, close = false)
                     check(userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
-                    check(app.phone.state().updatesLeft == 0)
+                    val state = app.phone.state()
+                    check(state.updatesLeft == 0)
+                    check(state.cooldownUntil > SystemClock.elapsedRealtime())
+                    check(!state.linkedDns)
                 }
                 "phone_restored" -> {
                     check(!dpm.isPackageSuspended(admin, "io.github.focusdpc.fixture"))
@@ -170,8 +198,12 @@ class PolicyInstrumentation : Instrumentation() {
                     check(maintenance.open().code == "OPENED")
                     check(!userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
                     check(userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS))
-                    check(dpm.getGlobalPrivateDnsMode(admin) == dnsMode)
-                    check(dpm.getGlobalPrivateDnsHost(admin) == dnsHost)
+                    if (dnsHost?.endsWith(".dns.nextdns.io") == true &&
+                        dnsMode == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME) {
+                        check(dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC)
+                    } else {
+                        check(dpm.getGlobalPrivateDnsMode(admin) == dnsMode)
+                    }
                     check(dpm.isUninstallBlocked(admin, targetContext.packageName))
                     check(dpm.isDeviceOwnerApp(targetContext.packageName))
                     val remaining = maintenance.status().remainingSeconds
@@ -189,6 +221,10 @@ class PolicyInstrumentation : Instrumentation() {
                         uiAutomation.dropShellPermissionIdentity()
                     }
                     check(maintenance.onBoot().code == "BLOCKED")
+                    check(dpm.getGlobalPrivateDnsMode(admin) == dnsMode)
+                    if (dnsMode == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME) {
+                        check(dpm.getGlobalPrivateDnsHost(admin) == dnsHost)
+                    }
                     check(userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
                     check(userManager.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS))
                     check(maintenance.open().success)

@@ -33,4 +33,13 @@ class PhoneAccessTest {
         assertNull(used.end(1).spend(Access.UPDATE, PHONE_WINDOW))
         assertEquals(1, used.today(8).spend(Access.UPDATE, PHONE_WINDOW)?.used)
     }
+
+    @Test fun updateStartsANewCooldownWithoutSpendingSearches() {
+        val searches = Balance(1, 3, 120_000)
+        assertNull(searches.spend(Access.INTERNET, 60_000))
+        val after = searches.afterUpdate(60_000)
+        assertEquals(3, after.used)
+        assertNull(after.spend(Access.INTERNET, 959_999))
+        assertEquals(4, after.spend(Access.INTERNET, 960_000)?.used)
+    }
 }

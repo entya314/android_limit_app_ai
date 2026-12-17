@@ -1,12 +1,12 @@
 # FocusDPC β版 作業手順書
 
 - 作成日：2026-10-17
-- 対象：FocusDPC 0.1.4-beta／Windows／Android Studio／Android 10以上の実機
-- 対応する実装：本リポジトリの0.1.4-beta（スマホ10分・PC30分の一時許可版）
+- 対象：FocusDPC 0.1.5-beta／Windows／Android Studio／Android 10以上の実機
+- 対応する実装：本リポジトリの0.1.5-beta（スマホ10分・PC30分の一時許可版）
 
 今回のセットアップで実際につまずいた点を反映した手順です。本番スマホでも、現在のβ版を使って実機テストするための説明です。
 
-[スマホの一時許可と個別復旧](PHONE_ACCESS.md)を確認してください。0.1.4-betaでは、[PC一時許可手順](PC_MAINTENANCE.md)により、OwnerとDNS制限を維持して30分だけインストールを許可できます。全ての管理を終了する場合は後述のOwner解除手順を使います。
+[スマホの一時許可と個別復旧](PHONE_ACCESS.md)を確認してください。0.1.5-betaでは、[PC一時許可手順](PC_MAINTENANCE.md)により、OwnerとDNSの手動変更禁止を維持し、30分だけNextDNSとインストール禁止を解除できます。全ての管理を終了する場合は後述のOwner解除手順を使います。
 
 - [1. 全体の流れと用語](#1-全体の流れと用語)
 - [2. PCとプロジェクトを準備する](#2-pcとプロジェクトを準備する)
@@ -370,7 +370,7 @@ adb uninstall io.github.focusdpc
 
 同じPC・同じデバッグ署名でビルドし、インストール禁止を一時解除してから上書きします。NextDNS定数は自分のホスト名のまま維持してください。
 
-**0.1.1-betaから0.1.4-betaへの初回更新には、デバッガで一度だけ解除する操作が必要です。** 以降はPCツールで一時許可できます。具体的な操作は[PC一時許可手順](PC_MAINTENANCE.md)を参照してください。Ownerを外す必要はありません。
+**0.1.1-betaから0.1.5-betaへの初回更新には、デバッガで一度だけ解除する操作が必要です。** 以降はPCツールで一時許可できます。具体的な操作は[PC一時許可手順](PC_MAINTENANCE.md)を参照してください。Ownerを外す必要はありません。
 
 ~~~powershell
 adb install -t -r app\build\outputs\apk\debug\app-debug.apk

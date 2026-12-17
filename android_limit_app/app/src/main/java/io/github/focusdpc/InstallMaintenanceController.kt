@@ -7,6 +7,7 @@ package io.github.focusdpc
 internal class InstallMaintenanceController(
     private val backend: Backend,
     private val windowMillis: Long = 30L * 60_000L,
+    private val linkedDns: MaintenanceDns? = null,
 ) {
     interface Backend {
         fun isOwner(): Boolean
@@ -30,6 +31,7 @@ internal class InstallMaintenanceController(
             // 二重実行でも開始時刻・期限は更新しません。不正・期限切れなら禁止へ戻します。
             return@guarded reconcile(lease)
         }
+        if (linkedDns?.pending == true) return@guarded restore()
         if (!backend.isBlocked()) return@guarded Result(false, "NOT_BLOCKED")
         val now = backend.elapsedRealtime()
         val boot = backend.bootCount()
@@ -37,6 +39,7 @@ internal class InstallMaintenanceController(
         val newLease = Lease(now, Math.addExact(now, windowMillis), boot)
         backend.save(newLease)
         backend.schedule(newLease.deadline) // 予約・権限の確認が失敗したら解除には進みません。
+        linkedDns?.pause()
         backend.setBlocked(false)
         check(!backend.isBlocked())
         Result(true, "OPENED", windowMillis / 1000)
@@ -44,11 +47,15 @@ internal class InstallMaintenanceController(
 
     /** 状態確認は解除を行いません。プロセス再起動後も元の期限を使って予約し直します。 */
     fun status(): Result = guarded {
-        backend.load()?.let { reconcile(it) }
-            ?: Result(true, if (backend.isBlocked()) "BLOCKED" else "UNRESTRICTED")
+        val lease = backend.load()
+        when {
+            lease != null -> reconcile(lease)
+            linkedDns?.pending == true -> restore()
+            else -> Result(true, if (backend.isBlocked()) "BLOCKED" else "UNRESTRICTED")
+        }
     }
 
-    /** PCからの即時終了と、画面の「ポリシーを適用」から使用します。DNSには触れません。 */
+    /** PC・画面の即時終了と、ポリシー再適用から使用します。 */
     fun close(): Result = guarded { restore() }
 
     /** 再起動時は、期限前でも保留中の一時許可を終了します。未設定端末には制限しません。 */
@@ -69,6 +76,22 @@ internal class InstallMaintenanceController(
     private fun restore(): Result {
         backend.setBlocked(true)
         check(backend.isBlocked())
+        if (linkedDns?.pending == true) {
+            // 復帰処理中にプロセスが停止しても、解除済みとして再開しないようにします。
+            try {
+                backend.save(Lease(-1, -1, -1))
+                backend.retry()
+            } catch (failure: RuntimeException) {
+                // 予約・記録の障害時もDNS自体の復元は必ず試します。
+                linkedDns.restore()
+                throw failure
+            }
+            try {
+                linkedDns.restore()
+            } catch (_: RuntimeException) {
+                return Result(false, "DNS_RESTORE_FAILED")
+            }
+        }
         backend.save(null)
         backend.cancel()
         return Result(true, "BLOCKED")
@@ -81,7 +104,8 @@ internal class InstallMaintenanceController(
             // 状態を読めない／予約できないときも、許可したまま正常終了とは報告しません。
             try {
                 if (!backend.isOwner()) return Result(false, "NOT_OWNER")
-                restore()
+                val result = restore()
+                if (!result.success) return result
             } catch (_: RuntimeException) {
                 // 禁止のAPI呼出しが失敗した場合は記録を残し、Android側の再試行を予約します。
                 // 期限前の明示的終了に失敗しても、再試行時に許可を継続しない印を保存します。

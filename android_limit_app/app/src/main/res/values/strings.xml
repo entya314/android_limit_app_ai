@@ -57,6 +57,7 @@
     <string name="window_closed">一時許可を終了しました。</string>
     <string name="window_limit">本日の上限または待機時間中です。</string>
     <string name="window_error">一時許可の処理に失敗しました（%1$s）。制限状態とアラームの許可を確認してください。</string>
+    <string name="linked_dns_active">インストール許可中はNextDNSも一時解除しています。終了時に両方の制限を戻します。</string>
     <string name="dns_pending">NextDNSに復帰できません。接続を確認してください。自動で再試行します。</string>
     <string name="install_pending">インストール禁止または新規アプリの確認を再試行しています。</string>
     <string name="internet_title">ネット検索</string>
@@ -66,7 +67,7 @@
     <string name="window_end">今すぐ制限に戻す</string>
     <string name="window_confirm">一時許可を開始</string>
     <string name="internet_prompt">10分間、Private DNSを「自動」にします。終了後は15分間、再解除できません。</string>
-    <string name="update_prompt">10分間、インストールを許可します。新規アプリは検知後に利用停止します。復旧にはPCが必要です。DNS設定は変わりません。</string>
+    <string name="update_prompt">10分間、NextDNSを解除してインストールを許可します。検索回数は減りません。終了後15分間は検索を再開できません。新規アプリは検知後に利用停止し、復旧にはPCが必要です。</string>
     <string name="confirm_prompt">%1$s
 
 本日あと%2$d回。途中で終了しても1回消費します。</string>

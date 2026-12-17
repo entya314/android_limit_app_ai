@@ -13,6 +13,37 @@ internal class InstallMaintenanceManager(context: Context) {
     private val users = requireNotNull(app.getSystemService(UserManager::class.java))
     private val admin = ComponentName(app, MyDeviceAdminReceiver::class.java)
     private val guard = NewAppGuard(app, dpm, admin)
+    val internet = DailyQuota(app, Access.INTERNET)
+    private val dnsRecord = app.createDeviceProtectedStorageContext()
+        .getSharedPreferences("maintenance_dns", Context.MODE_PRIVATE)
+    private val linkedDns = MaintenanceDns(object : MaintenanceDns.Device {
+        override var savedHost: String?
+            get() = dnsRecord.getString("host", null)
+            set(value) {
+                check(dnsRecord.edit().putString("host", value).commit())
+            }
+
+        override fun currentHost(): String? {
+            val mode = dpm.getGlobalPrivateDnsMode(admin)
+            check(mode != DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN)
+            return if (mode == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME) {
+                requireNotNull(dpm.getGlobalPrivateDnsHost(admin))
+            } else null
+        }
+
+        override fun automatic() = dpm.getGlobalPrivateDnsMode(admin) ==
+            DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC
+
+        override fun useAutomatic() {
+            check(dpm.setGlobalPrivateDnsModeOpportunistic(admin) ==
+                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR)
+        }
+
+        override fun useHost(host: String) {
+            check(dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host) ==
+                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR)
+        }
+    })
     private val backend = object : WindowBackend(app, "install_maintenance", ACTION_EXPIRE, ACTION_RETRY) {
         override fun isBlocked() = users.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)
         override fun setBlocked(blocked: Boolean) {
@@ -20,13 +51,14 @@ internal class InstallMaintenanceManager(context: Context) {
             else dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
         }
     }
-    private val pc = InstallMaintenanceController(backend)
-    private val phone = InstallMaintenanceController(backend, PHONE_WINDOW)
+    private val pc = InstallMaintenanceController(backend, linkedDns = linkedDns)
+    private val phone = InstallMaintenanceController(backend, PHONE_WINDOW, linkedDns)
     private val controller get() = if (guard.active) phone else pc
 
     fun open() = withLock {
-        if (guard.active) InstallMaintenanceController.Result(false, "PHONE_ACTIVE")
-        else report(pc.open())
+        if (guard.active || (app as FocusDpcApplication).phone.searchPending()) {
+            InstallMaintenanceController.Result(false, "PHONE_ACTIVE")
+        } else report(pc.open())
     }
 
     fun openPhone(quota: DailyQuota) = withLock {
@@ -35,9 +67,9 @@ internal class InstallMaintenanceManager(context: Context) {
         }
         guard.begin()
         try {
-            quota.start { phone.open() }
+            report(quota.start { phone.open() })
         } finally {
-            if (backend.isBlocked()) guard.scan(finish = true)
+            if (guard.active && backend.isBlocked()) guard.scan(finish = true)
         }
     }
 
@@ -48,6 +80,7 @@ internal class InstallMaintenanceManager(context: Context) {
     fun status() = withLock { report(controller.status()) }
     fun close() = withLock { report(controller.close()) }
     fun onBoot() = withLock { report(controller.onBoot()) }
+    fun hasDnsRecord() = withLock { linkedDns.pending }
     fun phoneActive() = withLock { guard.active }
     fun suspended() = withLock { guard.suspended }
     fun failedPackages() = withLock { guard.failed }
@@ -55,7 +88,7 @@ internal class InstallMaintenanceManager(context: Context) {
         backend.isOwner() && !guard.active && guard.restore(name)
     }
 
-    /** DNS接続確認とは別のワーカーです。期限の復帰をネットワーク処理の後ろへ並べません。 */
+    /** インストール禁止を確認してから、連動したDNSを同じワーカーで復元します。 */
     fun reconcileAsync(afterBoot: Boolean = false, forceClose: Boolean = false, onComplete: () -> Unit = {}) {
         RECOVERY_WORKER.execute {
             try {
@@ -73,7 +106,9 @@ internal class InstallMaintenanceManager(context: Context) {
     private fun report(result: InstallMaintenanceController.Result): InstallMaintenanceController.Result {
         if (guard.active && result.code != "NOT_OWNER") {
             try {
-                guard.scan(finish = result.code == "BLOCKED" || result.code == "FAILED_BLOCKED")
+                val ended = result.code == "BLOCKED" || result.code == "DNS_RESTORE_FAILED"
+                if (ended) internet.afterUpdate()
+                guard.scan(finish = ended || result.code == "FAILED_BLOCKED")
             } catch (e: RuntimeException) {
                 Log.e("FocusDPC.Maintenance", "Cannot verify new packages", e)
                 backend.retry()

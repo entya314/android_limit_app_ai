@@ -21,6 +21,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", default="emulator-5554", help="ADBのエミュレータ識別子")
     parser.add_argument("--fixture", type=Path, help="新規アプリ停止も検証する場合に指定するテスト専用APK")
+    parser.add_argument("--offline-dns", action="store_true",
+                        help="使い捨てのオフラインAVDでDNS連動と復帰失敗を検証")
     args = parser.parse_args()
 
     # 実機を誤ってDevice Ownerにしないため、シリアルと端末情報の両方を確認します。
@@ -44,17 +46,32 @@ def main() -> int:
         if f"FOCUSDPC_TEST_PASS: {name}" not in output:
             raise RuntimeError(f"テストに失敗: {name}")
 
-    def maintenance(method: str, *extra: str) -> dict:
+    def maintenance(method: str, *extra: str, expected_error: str = "") -> dict:
         output = adb("shell", "content", "call", "--user", "0", "--uri",
                      "content://io.github.focusdpc.maintenance", "--method", method, *extra)
         match = re.search(r"payload=([A-Za-z0-9+/=]+)", output)
         if not match:
             raise RuntimeError(f"一時許可の応答が不正: {output}")
         result = json.loads(base64.b64decode(match.group(1)))
-        if not result["success"]:
+        if expected_error:
+            if result["success"] or result["code"] != expected_error:
+                raise RuntimeError(f"想定外の応答: {result}")
+        elif not result["success"]:
             raise RuntimeError(f"一時許可APIの失敗: {result}")
         print(f"maintenance {method}: {result}", flush=True)
         return result
+
+    dns_changed = False
+
+    def set_dns_fixture():
+        nonlocal dns_changed
+        dns_changed = True
+        run_scenario("fixture_dns")
+
+    def check_pause(response):
+        mode = adb("shell", "settings", "get", "global", "private_dns_mode").strip()
+        if not response["dnsPaused"] or mode != "opportunistic":
+            raise RuntimeError("DNSの連動解除を確認できません")
 
     owner_registered = False
     fixture = "io.github.focusdpc.fixture"
@@ -90,6 +107,13 @@ def main() -> int:
         run_scenario("owner_apply")
         run_scenario("owner_repeat")
         run_scenario("owner_maintenance")
+        if args.offline_dns:
+            if adb("shell", "settings", "get", "global", "private_dns_mode").strip() not in {
+                    "opportunistic", "null"}:
+                raise RuntimeError("テスト用AVDのPrivate DNSを自動にしてください")
+            if adb("shell", "settings", "get", "global", "private_dns_specifier").strip() != "null":
+                raise RuntimeError("既存のDNSホスト名があります。新規AVDを使用してください")
+            set_dns_fixture()
         if args.fixture:
             if adb("shell", "pm", "list", "packages", fixture).strip():
                 raise RuntimeError("既存のテスト用パッケージを検出しました")
@@ -100,6 +124,10 @@ def main() -> int:
             status = maintenance("status")
             if status["code"] != "PHONE_OPEN" or status["suspended"] != [fixture]:
                 raise RuntimeError("新規アプリの利用停止を確認できません")
+            if args.offline_dns:
+                check_pause(status)
+                # 外部で元の設定に戻った場合。実サーバーへの接続成功とは区別します。
+                set_dns_fixture()
             maintenance("close")
             run_scenario("phone_closed")
             maintenance("restore", "--arg", fixture)
@@ -115,6 +143,14 @@ def main() -> int:
             raise RuntimeError("本体更新により許可期限が延長／消失しました。")
         if maintenance("open")["remainingSeconds"] > current["remainingSeconds"]:
             raise RuntimeError("再実行で許可期限が延長されました。")
+        if args.offline_dns:
+            check_pause(current)
+            # オフラインなのでTLS検証は失敗するが、先にインストールは禁止される。
+            maintenance("close", expected_error="DNS_RESTORE_FAILED")
+            denied = adb("install", "-t", "-r", str(test_apk), require_success=False)
+            if "User restriction" not in denied and "INSTALL_FAILED_USER_RESTRICTED" not in denied:
+                raise RuntimeError("DNS復帰失敗後にインストールが禁止されませんでした")
+            set_dns_fixture()
         if maintenance("close")["code"] != "BLOCKED":
             raise RuntimeError("PCから禁止へ戻せませんでした。")
         denied = adb("install", "-t", "-r", str(test_apk), require_success=False)
@@ -128,6 +164,12 @@ def main() -> int:
     finally:
         # このスクリプトが登録したOwnerだけを解除します。既存Ownerには触りません。
         if owner_registered:
+            if dns_changed and test_failure:
+                try:
+                    set_dns_fixture()
+                    maintenance("close")
+                except Exception as exception:
+                    test_failure = test_failure or exception
             try:
                 run_scenario("owner_clear")
             except Exception as exception:
@@ -137,6 +179,9 @@ def main() -> int:
                 print(removal, flush=True)
                 if "Success" not in removal:
                     raise RuntimeError("Device Owner解除に失敗しました。READMEの解除手順を確認してください。")
+                if dns_changed:
+                    adb("shell", "settings", "put", "global", "private_dns_mode", "opportunistic")
+                    adb("shell", "settings", "delete", "global", "private_dns_specifier")
                 run_scenario("non_owner")
             except Exception as exception:
                 test_failure = test_failure or exception

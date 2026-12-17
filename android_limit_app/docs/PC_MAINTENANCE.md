@@ -1,12 +1,12 @@
 # PCから30分だけインストールを許可する手順
 
-対象：FocusDPC **0.1.4-beta／versionCode 5**。Windows、USB接続、許可済みのUSBデバッグを使用します。
+対象：FocusDPC **0.1.5-beta／versionCode 6**。Windows、USB接続、許可済みのUSBデバッグを使用します。
 
 ## 動作
 
-- `pc-tools/AllowInstall.cmd` をダブルクリックすると、インストール禁止だけを一時解除します。
-- Device Owner、Private DNSの設定値、DNS変更禁止、FocusDPC自身のアンインストール禁止は維持します。
-- **30分後、スマホ側でインストール禁止へ戻します。PCを抜いたり、PCを終了したりしても期限管理はスマホで続きます。**
+- `pc-tools/AllowInstall.cmd` をダブルクリックすると、インストール禁止と端末で使用中のNextDNSを30分間一時解除します。
+- Device Owner、DNSの手動変更禁止、FocusDPC自身のアンインストール禁止は維持します。
+- **30分後、スマホ側でインストールを禁止してから元のDNSホストへ戻します。PCを抜いたり、PCを終了したりしても期限管理はスマホで続きます。**
 - スマホの再起動時は、一時許可を終了して禁止へ戻します。プロセスの終了・本体の上書き更新では元の期限を引き継ぎます。
 - 許可中の再実行では期限を延長しません。端末の日時変更にも影響されない経過時間を使います。
 - [スマホの10分更新枠](PHONE_ACCESS.md)はPC枠と排他です。先に終了してください。「ポリシーを適用」は一時許可も終了します。
@@ -14,9 +14,13 @@
 
 解除時間は `InstallMaintenanceController.kt` 内の `30L * 60_000L` に固定しています。設定ファイル、PCツールの引数、Android側の引数で変更する入口はありません。
 
-## 0.1.3-betaからの更新
+PC枠はスマホの検索・更新回数を消費せず、終了後のクールダウンを追加しません。スマホの検索・更新中は先にその枠を終了してください。PCでの一時解除中は新しいアプリも追加できます。
 
-1. 以前のPCで同じ署名鍵を使い、PolicyConfig.kt の NextDNS ホストを引き継いで 0.1.4-beta をビルドします。元のプロジェクトや署名鍵は保管してください。
+## 0.1.3-beta・0.1.4-betaからの更新
+
+[Windows用の一括更新](WINDOWS_UPDATE.md)を使うと、下記の手順をまとめて実行できます。手動で更新する場合は以下を参照してください。
+
+1. 以前のPCで同じ署名鍵を使い、PolicyConfig.kt の NextDNS ホストを引き継いで 0.1.5-beta をビルドします。元のプロジェクトや署名鍵は保管してください。
 2. 対象のスマホだけをUSB接続し、既存の AllowInstall.cmd で30分枠を開きます。
 3. プロジェクトの android_limit_app で以下を実行し、Success を確認します。署名が異なるエラーが出たらアンインストールせず、以前の鍵を確認してください。
 
@@ -85,7 +89,7 @@ requireNotNull(getSystemService(android.app.admin.DevicePolicyManager::class.jav
 | --- | --- |
 | `AllowInstall.cmd` | 一時許可の開始。既に許可中なら残り時間だけ表示 |
 | `MaintenanceStatus.cmd` | 状態と、確認時点の残り秒数を表示 |
-| `BlockInstall.cmd` | 直ちにインストール禁止へ戻す |
+| `BlockInstall.cmd` | インストール禁止と元のNextDNSに戻す。スマホの一時許可も終了 |
 | `RestoreApp.cmd` | スマホ更新枠を閉じてから、状態表示の Suspended にあるパッケージ名を指定して個別に利用停止を解除 |
 | `FocusDpcMaintenance.ps1` | 上の4ファイルから呼ぶ共通処理。時間指定の引数はありません |
 
@@ -102,6 +106,7 @@ ADBはPATH、または `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` か�
 | `NOT_OWNER` | FocusDPCのDevice Owner登録状態を確認します |
 | `NOT_BLOCKED` | 時間制限のない解除状態です。先にFocusDPCで「ポリシーを適用」を押します |
 | `FAILED_BLOCKED` | 解除に失敗し、禁止へ戻した状態です。端末・時刻予約の権限を確認します |
+| `DNS_RESTORE_FAILED` | インストールは禁止済みですがNextDNS復帰は未完了です。通信を確認し `BlockInstall.cmd` で再試行します |
 | `RESTORE_FAILED` | 禁止への復帰を確認できませんでした。PCをつないだまま `BlockInstall.cmd` と状態確認を行います |
 
 Android 12／12Lでは、正確なアラーム権限が必要になる場合があります。必要な権限が使えなければ解除は開始しません。許可済みPCから `adb shell appops set io.github.focusdpc SCHEDULE_EXACT_ALARM allow` で許可した後、再試行します。Android 13以上では同梱の `USE_EXACT_ALARM` 権限を使います。OS・メーカーによる挙動はテスト用実機で確認してください。

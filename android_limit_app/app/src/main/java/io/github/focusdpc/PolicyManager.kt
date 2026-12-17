@@ -89,8 +89,12 @@ class PolicyManager(
         ownerError()?.let { return it }
         val steps = mutableListOf<PolicyStepResult>()
 
+        // DNSの接続確認より先にインストールを禁止し、連動枠の復帰先を確定します。
+        val install = maintenance.close()
         val restored = (appContext as FocusDpcApplication).phone.finishDns()
-        val dnsResult = if (restored.success) configurePrivateDns() else PolicyStepResult(
+        val dnsResult = if (restored.success && !maintenance.hasDnsRecord()) {
+            configurePrivateDns()
+        } else PolicyStepResult(
             appContext.getString(R.string.label_nextdns), false, appContext.getString(R.string.dns_pending))
         steps += dnsResult
         if (dnsResult.success) {
@@ -107,8 +111,7 @@ class PolicyManager(
 
         steps += runStep(R.string.label_install_restriction) {
             // 手動適用は一時許可も終了します。元の期限の予約・記録を残しません。
-            val result = maintenance.close()
-            check(result.success) { result.code }
+            check(install.success || install.code == "DNS_RESTORE_FAILED") { install.code }
         }
         steps += runStep(R.string.label_uninstall_restriction) {
             devicePolicyManager.setUninstallBlocked(admin, appContext.packageName, true)

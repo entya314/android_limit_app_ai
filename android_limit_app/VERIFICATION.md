@@ -144,3 +144,11 @@ python3 scripts/test_pc_maintenance.py --pwsh /path/to/pwsh
 - PowerShell 7 と模擬ADBの16ケースが成功しました。スマホ枠とPC枠の区別、個別復旧、無効なパッケージ名の拒否を含みます。
 - Android 10（API 29）x86_64 ソフトウェアエミュレータで scripts/emulator_smoke_test.py に --fixture を指定しました。画面の10秒確認、既存テストAPKの上書き、新規テストAPKだけの停止、終了後の再申請拒否、ADB経由の個別復旧、PC枠での本体更新と期限維持、インストール再禁止を確認しました。
 - 実時間の10分満了・日付境界・クールダウンは単体テストで時刻を進めて確認しました。実機での再起動、実際のGoogle Play、NextDNSサーバーを使用した解除と復帰、実際のLINEは未確認です。ホスト名は初期値のままです。
+
+## 0.1.5-beta（versionCode 6）
+
+- JDK 17、Gradle 8.13、SDK 36 で testDebugUnitTest、assembleDebug、assembleDebugAndroidTest、lintDebug に成功しました。単体テスト38件がすべて成功し、Lintの指摘はありません。両APKのv2署名を確認しました。
+- 単体テストでは10分・30分の満了、早期終了、再起動、解除時の失敗、元のホストへの復帰と再試行を検証しました。満了はテスト用の時計を進めて確認しています。
+- Linux上のPowerShell 7でPCツールの模擬テスト17件と、UpdateFocusDPC.batのPowerShell部分の模擬テスト15件が成功しました。署名不一致、上書き失敗、DNS復帰失敗、USB接続の異常を含みます。
+- Android 10（API 29）の専用エミュレータで、scripts/emulator_smoke_test.py に --fixture と --offline-dns を指定しました。テスト用のホストを設定し、DNSの手動変更を禁止してから操作しました。スマホの更新ボタンとPCのADB操作のどちらでもPrivate DNSが「自動」に切り替わりました。スマホの検索回数の維持、更新後の待機、新規アプリの停止と個別復旧、PC枠での本体上書き後の期限維持も確認しました。
+- オフラインでDNS復帰に失敗したときに DNS_RESTORE_FAILED が返り、ADBのインストールが拒否されました。テスト用ホストを外部から設定し直した後、再度の終了操作で BLOCKED を確認しました。実際のNextDNSサーバーへの接続成功、Google Playでの更新、Windows PowerShell 5.1と実機の組み合わせは未確認です。

@@ -18,6 +18,7 @@ data class PhoneState(
     val suspended: Set<String>,
     val failures: Set<String>,
     val dnsPending: Boolean,
+    val linkedDns: Boolean,
     val updatePending: Boolean,
 )
 
@@ -26,7 +27,7 @@ internal class PhoneAccess(private val app: FocusDpcApplication) {
     private val dpm = requireNotNull(app.getSystemService(DevicePolicyManager::class.java))
     private val users = requireNotNull(app.getSystemService(UserManager::class.java))
     private val admin = ComponentName(app, MyDeviceAdminReceiver::class.java)
-    private val internet = DailyQuota(app, Access.INTERNET)
+    private val internet get() = installs.internet
     private val updates = DailyQuota(app, Access.UPDATE)
     private val worker = Executors.newSingleThreadExecutor()
     private val target = app.createDeviceProtectedStorageContext()
@@ -52,11 +53,18 @@ internal class PhoneAccess(private val app: FocusDpcApplication) {
     }
     private val network = InstallMaintenanceController(dns, PHONE_WINDOW)
 
+    // 開始判定はPC・検索・更新で同一のロックを使い、同時解除を防ぎます。
+    fun searchPending() = dns.load() != null
+
     @Synchronized
-    fun change(access: Access, close: Boolean): PolicyActionResult {
+    fun change(access: Access, close: Boolean): PolicyActionResult =
+        installs.withLock { changeLocked(access, close) }
+
+    private fun changeLocked(access: Access, close: Boolean): PolicyActionResult {
         val result = when {
             !dns.isOwner() -> return PolicyActionResult(app.getString(R.string.not_device_owner))
             close && access == Access.UPDATE -> installs.closePhone()
+            close && installs.hasDnsRecord() -> installs.close()
             close -> finishDns()
             dns.load() != null || installs.status().code != "BLOCKED" ->
                 return PolicyActionResult(app.getString(R.string.window_busy))
@@ -114,8 +122,8 @@ internal class PhoneAccess(private val app: FocusDpcApplication) {
     @Synchronized
     fun state(): PhoneState {
         val net = reconcile(false)
-        val (left, wait) = internet.state()
         val install = installs.status()
+        val (left, wait) = internet.state()
         val mobile = installs.phoneActive()
         val now = SystemClock.elapsedRealtime()
         fun until(seconds: Long) = if (seconds > 0) now + seconds * 1000 else 0L
@@ -123,7 +131,8 @@ internal class PhoneAccess(private val app: FocusDpcApplication) {
         return PhoneState(left, updates.state().first, now + wait, until(net?.remainingSeconds ?: 0),
             if (mobile) deadline else 0L, if (mobile) 0L else deadline,
             installs.suspended(), installs.failedPackages(),
-            dns.load() != null && net?.code != "OPEN", mobile && install.code != "OPEN")
+            (searchPending() && net?.code != "OPEN") || install.code == "DNS_RESTORE_FAILED",
+            installs.hasDnsRecord(), mobile && install.code != "OPEN")
     }
 
     companion object {

@@ -21,6 +21,8 @@ internal data class Balance(val day: Long, val used: Int, val availableAt: Long)
         return copy(used = used + 1, availableAt = next)
     }
 
+    fun afterUpdate(now: Long) = copy(availableAt = maxOf(availableAt, now + COOLDOWN))
+
     fun end(now: Long) = copy(availableAt = minOf(availableAt, now + COOLDOWN))
 }
 
@@ -77,6 +79,11 @@ internal class DailyQuota(context: Context, private val access: Access) {
         val result = open()
         if (result.code != "OPENED" && result.code != "RESTORE_FAILED") save(before, time)
         return result
+    }
+
+    fun afterUpdate() {
+        val time = now()
+        save(read(time).afterUpdate(time), time)
     }
 
     fun ended() {
