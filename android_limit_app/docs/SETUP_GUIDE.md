@@ -1,12 +1,12 @@
 # FocusDPC β版 作業手順書
 
 - 作成日：2026-10-17
-- 対象：FocusDPC 0.1.3-beta／Windows／Android Studio／Android 10以上の実機
-- 対応する実装：本リポジトリの0.1.3-beta（PCからの30分一時許可版）
+- 対象：FocusDPC 0.1.4-beta／Windows／Android Studio／Android 10以上の実機
+- 対応する実装：本リポジトリの0.1.4-beta（スマホ10分・PC30分の一時許可版）
 
 今回のセットアップで実際につまずいた点を反映した手順です。本番スマホでも、現在のβ版を使って実機テストするための説明です。
 
-画面の解除ボタンはありません。0.1.3-betaでは、[PC一時許可手順](PC_MAINTENANCE.md)により、OwnerとDNS制限を維持して30分だけインストールを許可できます。全ての管理を終了する場合は後述のOwner解除手順を使います。
+[スマホの一時許可と個別復旧](PHONE_ACCESS.md)を確認してください。0.1.4-betaでは、[PC一時許可手順](PC_MAINTENANCE.md)により、OwnerとDNS制限を維持して30分だけインストールを許可できます。全ての管理を終了する場合は後述のOwner解除手順を使います。
 
 - [1. 全体の流れと用語](#1-全体の流れと用語)
 - [2. PCとプロジェクトを準備する](#2-pcとプロジェクトを準備する)
@@ -323,7 +323,7 @@ adb shell dpm set-device-owner --user 0 io.github.focusdpc/.MyDeviceAdminReceive
 画面上の成功表示に加えて、実際の動作を確認します。
 
 - [ ] アプリの5項目が上記の期待値になる。
-- [ ] 操作ボタンは「ポリシーを適用」「状態を更新」の2つで、解除ボタンが表示されない。
+- [ ] ネットと更新の個別ボタンを確認し、10秒待機中にキャンセルできる。
 - [ ] Androidの設定画面からプライベートDNSを変更できない。
 - [ ] 通常のストア／APK操作で、新しいアプリのインストールが制限される。
 - [ ] Androidの設定画面からFocusDPCをアンインストールできない。
@@ -343,7 +343,7 @@ ADB接続・復旧経路は残していますが、**インストール禁止は
 
 ### 9.1 ADBでDevice Ownerと制限を解除する
 
-**アプリ内に解除ボタンはありません。** USBデバッグを許可したPCへ接続し、対象スマホだけが接続されていることを確認して実行します。
+**アプリ内にOwner解除ボタンはありません。** USBデバッグを許可したPCへ接続し、対象スマホだけが接続されていることを確認して実行します。
 
 ~~~powershell
 adb shell dpm remove-active-admin --user 0 io.github.focusdpc/.MyDeviceAdminReceiver
@@ -354,7 +354,7 @@ adb shell dumpsys device_policy
 
 Private DNSのホスト名設定は残る可能性があります。Androidの「設定」でプライベートDNSを開き、「自動」などへ戻してください。変更前のDNS設定を復元する処理ではありません。
 
-Owner解除後にGoogleアカウントなどが残っていると、再登録の条件に引っかかる場合があります。更新目的ならOwnerを外さず、[PC一時許可](PC_MAINTENANCE.md)を使います。スマホ画面からの解除機能はありません。
+Owner解除後にGoogleアカウントなどが残っていると、再登録の条件に引っかかる場合があります。更新目的ならOwnerを外さず、[PC一時許可](PC_MAINTENANCE.md)を使います。スマホ画面からのOwner解除機能はありません。
 
 ### 9.2 アプリを削除する
 
@@ -370,7 +370,7 @@ adb uninstall io.github.focusdpc
 
 同じPC・同じデバッグ署名でビルドし、インストール禁止を一時解除してから上書きします。NextDNS定数は自分のホスト名のまま維持してください。
 
-**0.1.1-betaから0.1.3-betaへの初回更新には、デバッガで一度だけ解除する操作が必要です。** 以降はPCツールで一時許可できます。具体的な操作は[PC一時許可手順](PC_MAINTENANCE.md)を参照してください。Ownerを外す必要はありません。
+**0.1.1-betaから0.1.4-betaへの初回更新には、デバッガで一度だけ解除する操作が必要です。** 以降はPCツールで一時許可できます。具体的な操作は[PC一時許可手順](PC_MAINTENANCE.md)を参照してください。Ownerを外す必要はありません。
 
 ~~~powershell
 adb install -t -r app\build\outputs\apk\debug\app-debug.apk

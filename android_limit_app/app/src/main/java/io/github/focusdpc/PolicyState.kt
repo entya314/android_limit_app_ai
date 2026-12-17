@@ -24,4 +24,5 @@ data class PolicyUiState(
     val status: PolicyState? = null,
     val busy: Boolean = false,
     val actionResult: PolicyActionResult? = null,
+    val phone: PhoneState? = null,
 )

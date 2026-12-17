@@ -136,3 +136,11 @@ python3 scripts/test_pc_maintenance.py --pwsh /path/to/pwsh
 - 既定CP932＋BOM自動判定のStreamReaderから読み、PowerShellのパーサーに渡す回帰テストを追加しました。UTF-8 BOMの保持も検査します。
 - 文字コード検証を含め、PCツールの模擬テスト13ケースが成功しました。PowerShell 7.6.9／Linux上での検証です。Windows PowerShell 5.1本体での実行は、この環境では確認していません。
 - 修正版取得後は `AllowInstall.cmd` を再実行します。この修正のためのAPK再ビルドや再インストールは不要です。
+
+## 0.1.4-beta（versionCode 5）
+
+- JDK 17、Gradle 8.13、SDK 36 で testDebugUnitTest、assembleDebug、assembleDebugAndroidTest、lintDebug に成功しました。単体テストは31件、失敗・スキップなし。両APKのv2署名を確認しました。
+- Lint の指摘は0件です。端末管理のため、全アプリ一覧の権限宣言だけを QueryAllPackagesPermission の検査対象から外しています。[照合の理由と保存範囲](docs/PHONE_ACCESS.md)を参照してください。
+- PowerShell 7 と模擬ADBの16ケースが成功しました。スマホ枠とPC枠の区別、個別復旧、無効なパッケージ名の拒否を含みます。
+- Android 10（API 29）x86_64 ソフトウェアエミュレータで scripts/emulator_smoke_test.py に --fixture を指定しました。画面の10秒確認、既存テストAPKの上書き、新規テストAPKだけの停止、終了後の再申請拒否、ADB経由の個別復旧、PC枠での本体更新と期限維持、インストール再禁止を確認しました。
+- 実時間の10分満了・日付境界・クールダウンは単体テストで時刻を進めて確認しました。実機での再起動、実際のGoogle Play、NextDNSサーバーを使用した解除と復帰、実際のLINEは未確認です。ホスト名は初期値のままです。

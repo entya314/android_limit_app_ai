@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         Android 10のPrivate DNS設定APIはアプリ側でTLS接続を確認するため、通信権限が必要です。
         INTERNETは通常権限なので、利用者への実行時の許可ダイアログは表示されません。
     -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 30分後の再制限と、再起動・画面ロック中の復帰に使用します。 -->
+    <!-- 端末管理専用。起動アイコンのないアプリを含む未知のパッケージの追加は
+         queriesで列挙できないため、全件を端末内で照合します。 -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- 10分・30分後の再制限と、再起動・画面ロック中の復帰に使用します。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -29,7 +34,7 @@
         android:testOnly="true"
         android:theme="@style/Theme.FocusDPC">
 
-        <!-- 解除の入口はPCのADB shellだけ。通常アプリはDUMP権限とUID検査で拒否します。 -->
+        <!-- PC用の入口はADB shellだけ。通常アプリはDUMP権限とUID検査で拒否します。 -->
         <provider
             android:name=".InstallMaintenanceProvider"
             android:authorities="io.github.focusdpc.maintenance"

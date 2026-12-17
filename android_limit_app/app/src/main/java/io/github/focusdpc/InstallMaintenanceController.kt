@@ -4,7 +4,10 @@ package io.github.focusdpc
  * Android APIから分離した一時許可の状態管理です。時刻・保存・予約の失敗をテストできます。
  * 期限を先に保存・予約してから解除し、復旧時は「禁止の確認→記録削除→予約取消」の順にします。
  */
-internal class InstallMaintenanceController(private val backend: Backend) {
+internal class InstallMaintenanceController(
+    private val backend: Backend,
+    private val windowMillis: Long = 30L * 60_000L,
+) {
     interface Backend {
         fun isOwner(): Boolean
         fun isBlocked(): Boolean
@@ -20,9 +23,6 @@ internal class InstallMaintenanceController(private val backend: Backend) {
 
     data class Lease(val started: Long, val deadline: Long, val boot: Int)
     data class Result(val success: Boolean, val code: String, val remainingSeconds: Long = 0)
-
-    // 利用者の指定によりソースへ固定します。外部ファイル・Intent・PC引数では変更できません。
-    private val windowMillis = 30L * 60L * 1000L
 
     fun open(): Result = guarded {
         val lease = backend.load()
@@ -51,7 +51,7 @@ internal class InstallMaintenanceController(private val backend: Backend) {
     /** PCからの即時終了と、画面の「ポリシーを適用」から使用します。DNSには触れません。 */
     fun close(): Result = guarded { restore() }
 
-    /** 再起動時は、30分未満でも保留中の一時許可を終了します。未設定端末には制限しません。 */
+    /** 再起動時は、期限前でも保留中の一時許可を終了します。未設定端末には制限しません。 */
     fun onBoot(): Result = guarded {
         if (backend.load() != null) restore() else status()
     }

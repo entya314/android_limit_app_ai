@@ -44,9 +44,9 @@ Device Ownerでないときの適用は、**「このアプリはDevice Ownerで
 - 工場出荷状態へのリセット禁止、Factory Reset Protectionの設定。
 - Device Ownerの解除を妨げる処理、自動再登録、端末データ消去。
 
-**0.1.1-betaから、画面の「制限を解除」ボタンと確認ダイアログを削除しました。** ポリシーの操作は「ポリシーを適用」と「状態を更新」の2つです。LINE制限の追加では、別途ユーザー補助設定への入口を設けました。画面にはポリシー解除操作を設けません。0.1.3-betaでは、許可済みPCのUSB接続からインストール禁止だけを30分間解除できます。時間はソースに固定し、スマホ側で自動的に禁止へ戻します。
+**0.1.4-beta** では[スマホからの一時許可](docs/PHONE_ACCESS.md)に対応しました。ネットは10分×1日5回、終了後15分待機。アプリ更新は10分×1日1回です。両方とも10秒待って確認します。更新中に新しく追加した一般アプリは検知後に利用停止を試みます。停止までの時間差やOSによる例外があります。
 
-インストール・更新時は[PC一時許可](docs/PC_MAINTENANCE.md)を使用します。全体の管理を終了する場合は、後述のADB手順でDevice Ownerを解除し、必要ならAndroid設定画面でPrivate DNSを「自動」へ戻します。画面からの解除をなくした版であり、ADBや出荷時リセットによる復旧は可能です。PolicyManagerの解除処理はエミュレータのテスト後片付け用に残していますが、画面やPolicyTaskRunnerからは呼び出せません。
+新規アプリの導入や停止解除には[PCツール](docs/PC_MAINTENANCE.md)を使用します。全体の管理を終了する場合は、後述のADB手順でDevice Ownerを解除し、必要ならAndroid設定画面でPrivate DNSを「自動」へ戻します。ADBや出荷時リセットによる復旧は可能です。PolicyManagerの解除処理はエミュレータのテスト後片付け用に残していますが、画面やPolicyTaskRunnerからは呼び出せません。
 
 ## Android Studioでのビルド
 
@@ -139,7 +139,7 @@ adb -s emulator-5554 shell dumpsys user
 1. Owner未登録で起動し、「ポリシーを適用」を押します。指定の未登録メッセージが表示され、クラッシュしないことを確認します。
 2. Device Ownerに登録し、画面に「有効」が表示されることを確認します。
 3. プレースホルダーのまま適用します。NextDNSは「未設定」、DNS変更禁止は「無効」、インストール禁止とDPCアンインストール禁止は「有効」になることを確認します。
-4. 画面に解除ボタンがないことを確認します。次にADBの `remove-active-admin` でOwnerを解除し、DNS変更禁止とインストール禁止が解除されることを確認します。必要ならAndroid設定画面でPrivate DNSを「自動」へ戻します。
+4. スマホの一時許可を終了します。次にADBの `remove-active-admin` でOwnerを解除し、DNS変更禁止とインストール禁止が解除されることを確認します。必要ならAndroid設定画面でPrivate DNSを「自動」へ戻します。
 5. 自分のNextDNSホスト名で再ビルドし、通信できるAVDでDevice Ownerへ再登録してから適用します。全項目が有効／設定済みになり、Android設定画面からPrivate DNSを編集できなくなることを確認します。
 6. 通常のAPKインストール・ストアからの新規インストール、およびAndroid設定からFocusDPCのアンインストールが制限されることを確認します。インストール禁止はADBによる追加・更新にも適用されます。一時許可中と禁止中を分けて確認してください。
 7. アプリの再起動・画面回転・ボタン連打・設定画面からの復帰を試します。DNS接続確認中もUIが固まらず、処理が二重実行されないことを確認します。
@@ -175,7 +175,7 @@ adb -s emulator-5554 shell dumpsys device_policy
 adb -s emulator-5554 uninstall io.github.focusdpc
 ```
 
-画面に解除ボタンはありません。UIが開けないときも、testOnlyの管理アプリに対する `remove-active-admin` が回復経路です。Owner解除後は、Googleアカウントなどの状態によって再登録できない場合があるため、必要なAPK更新は一時許可中に同じ署名で上書きします。0.1.1-betaからの初回更新方法は[PC一時許可](docs/PC_MAINTENANCE.md)を参照してください。
+画面にOwner解除ボタンはありません。UIが開けないときも、testOnlyの管理アプリに対する `remove-active-admin` が回復経路です。Owner解除後は、Googleアカウントなどの状態によって再登録できない場合があるため、必要なAPK更新は一時許可中に同じ署名で上書きします。0.1.1-betaからの初回更新方法は[PC一時許可](docs/PC_MAINTENANCE.md)を参照してください。
 
 ## よくあるビルド・インストールエラー
 
@@ -185,7 +185,7 @@ adb -s emulator-5554 uninstall io.github.focusdpc
 
 ## 開発中にDISALLOW_DEBUGGING_FEATURESを有効にしてはいけない理由
 
-Device Ownerからこの制限を設定すると、USBデバッグを含むデバッグ機能が無効になります。ADBによるAPK更新・ログ取得・`remove-active-admin` が使えなくなり、現在は画面にも解除操作がないため、復旧に初期化が必要になることがあります。このβ版では一切設定しません。`PolicyManager.kt` に将来の検討場所だけコメントで示しています。工場出荷状態へのリセットも禁止しません。
+Device Ownerからこの制限を設定すると、USBデバッグを含むデバッグ機能が無効になります。ADBによるAPK更新・ログ取得・`remove-active-admin` が使えなくなり、現在は画面にもOwner解除操作がないため、復旧に初期化が必要になることがあります。このβ版では一切設定しません。`PolicyManager.kt` に将来の検討場所だけコメントで示しています。工場出荷状態へのリセットも禁止しません。
 
 ## arrows We2について
 

@@ -1,8 +1,9 @@
 ﻿# Windows PowerShell 5.1 / PowerShell 7対応。解除時間はAPK側に固定し、引数にはしません。
 [CmdletBinding()]
 param(
-    [ValidateSet('Open', 'Status', 'Close')]
-    [string]$Action = 'Open'
+    [ValidateSet('Open', 'Status', 'Close', 'Restore')]
+    [string]$Action = 'Open',
+    [string]$PackageName
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,8 +62,16 @@ try {
 
     Write-Host "USB phone: $serial"
     $method = $Action.ToLowerInvariant()
-    $output = Invoke-FocusDpcAdb @('-s', $serial, 'shell', 'content', 'call', '--user', '0',
+    $arguments = @('-s', $serial, 'shell', 'content', 'call', '--user', '0',
         '--uri', 'content://io.github.focusdpc.maintenance', '--method', $method)
+    if ($Action -eq 'Restore') {
+        if (-not $PackageName) { $PackageName = Read-Host 'Package name from MaintenanceStatus' }
+        if ($PackageName -cnotmatch '\A[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+\z') {
+            throw 'Invalid Android package name.'
+        }
+        $arguments += @('--arg', $PackageName)
+    } elseif ($PackageName) { throw 'PackageName is only valid for Restore.' }
+    $output = Invoke-FocusDpcAdb $arguments
     $responseText = $output.Output
     if ($output.ExitCode -ne 0 -or $responseText -notmatch 'payload=([A-Za-z0-9+/=]+)') {
         throw "FocusDPC did not return a valid response. Install version 0.1.3-beta or later.`n$responseText"
@@ -71,6 +80,8 @@ try {
     $response = $json | ConvertFrom-Json
     if ($response.success -ne $true) {
         $help = switch ($response.code) {
+            'PHONE_ACTIVE' { 'Close the phone update window first.' }
+            'NOT_RESTORED' { 'Check the package name and close the phone update window first.' }
             'NOT_OWNER' { 'FocusDPC is not the Device Owner.' }
             'NOT_BLOCKED' { 'Apply policies in FocusDPC before requesting temporary access.' }
             'FAILED_BLOCKED' { 'The request failed. Installation is blocked. Check alarm permissions and the phone state.' }
@@ -81,16 +92,20 @@ try {
     }
 
     switch ($response.code) {
+        'PHONE_OPEN' { Write-Host 'Phone update window active. New apps are subject to suspension.' }
+        'RESTORED' { Write-Host "Released suspension for $PackageName" }
         'OPENED' { Write-Host 'Temporary installation access started. Device Owner and DNS settings remain active.' }
         'OPEN' { Write-Host 'Temporary access is already active. Its original deadline has NOT been extended.' }
         'BLOCKED' { Write-Host 'App installation is BLOCKED.' }
         'UNRESTRICTED' { Write-Host 'Installation is unrestricted. No temporary window is active. Apply policies in FocusDPC.' }
         default { throw "Unexpected response: $($response.code)" }
     }
+    foreach ($name in $response.suspended) { Write-Host "Suspended: $name" }
+    foreach ($name in $response.failed) { Write-Warning "Could not suspend: $name" }
     if ($response.remainingSeconds -gt 0) {
         Write-Host "Remaining seconds: $($response.remainingSeconds)"
         Write-Host 'The PHONE restores the restriction automatically. USB may be disconnected.'
-        Write-Host 'Both new installs and updates are allowed during this window.'
+        if ($response.code -ne 'PHONE_OPEN') { Write-Host 'Both new installs and updates are allowed during this window.' }
     }
     exit 0
 } catch {

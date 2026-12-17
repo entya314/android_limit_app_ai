@@ -52,6 +52,24 @@ class InstallMaintenanceControllerTest {
         override fun retry() { retryScheduled = true }
     }
 
+    @Test fun phoneDeadlineSurvivesRecreationAndClosesAfterTenMinutes() {
+        val b = Fake()
+        assertEquals(600L, InstallMaintenanceController(b, PHONE_WINDOW).open().remainingSeconds)
+        b.now += 599_999L
+        assertEquals(1L, InstallMaintenanceController(b, PHONE_WINDOW).status().remainingSeconds)
+        b.now++
+        assertEquals("BLOCKED", InstallMaintenanceController(b, PHONE_WINDOW).status().code)
+        assertTrue(b.blocked)
+        assertNull(b.lease)
+    }
+
+    @Test fun phoneNeverAdoptsLongerPcDeadline() {
+        val b = Fake()
+        InstallMaintenanceController(b).open()
+        assertEquals("BLOCKED", InstallMaintenanceController(b, PHONE_WINDOW).status().code)
+        assertTrue(b.blocked)
+    }
+
     @Test fun schedulesAndPersistsBeforeUnlocking() {
         val b = Fake()
         val r = InstallMaintenanceController(b).open()

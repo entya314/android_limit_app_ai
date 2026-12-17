@@ -5,6 +5,10 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.Intent
+import android.os.SystemClock
+import android.view.inspector.WindowInspector
+import android.widget.Button
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +27,46 @@ class PolicyInstrumentation : Instrumentation() {
         super.onCreate(arguments)
         scenario = arguments?.getString("scenario") ?: "non_owner"
         start()
+    }
+
+    private fun awaitUi(ready: () -> Boolean) {
+        val start = SystemClock.elapsedRealtime()
+        do {
+            var done = false
+            runOnMainSync { done = ready() }
+            if (done) return
+            SystemClock.sleep(200)
+        } while (SystemClock.elapsedRealtime() - start < 45_000)
+        error("Timed out waiting for phone UI")
+    }
+
+    private fun openUpdateFromScreen() {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            awaitUi { activity.findViewById<Button>(R.id.update_button).isEnabled }
+            var clickedAt = 0L
+            var initiallyDisabled = false
+            var confirm: Button? = null
+            runOnMainSync {
+                clickedAt = SystemClock.elapsedRealtime()
+                activity.findViewById<Button>(R.id.update_button).performClick()
+                confirm = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull {
+                    it.findViewById<Button>(android.R.id.button1)
+                }
+                initiallyDisabled = confirm?.isEnabled == false
+            }
+            check(initiallyDisabled)
+            awaitUi { confirm?.isEnabled == true }
+            check(SystemClock.elapsedRealtime() - clickedAt >= 10_000)
+            runOnMainSync { confirm?.performClick() }
+            awaitUi {
+                activity.findViewById<Button>(R.id.update_button).text ==
+                    targetContext.getString(R.string.window_end)
+            }
+        } finally {
+            runOnMainSync { activity.finish() }
+        }
     }
 
     override fun onStart() {
@@ -89,6 +133,32 @@ class PolicyInstrumentation : Instrumentation() {
                     check(dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC)
                     // テストの後片付けはDevice Owner自体を解除しません。
                     check(state.deviceOwner == true)
+                }
+                "phone_open" -> {
+                    val app = targetContext.applicationContext as FocusDpcApplication
+                    val dns = dpm.getGlobalPrivateDnsMode(admin)
+                    // 使い捨てエミュレータで同日に繰り返すため、更新回数だけを初期化します。
+                    check(app.createDeviceProtectedStorageContext()
+                        .getSharedPreferences("quota_UPDATE", 0).edit().clear().commit())
+                    check(app.phone.state().updatesLeft == 1)
+                    openUpdateFromScreen()
+                    val state = app.phone.state()
+                    check(state.updateUntil > android.os.SystemClock.elapsedRealtime())
+                    check(state.updatesLeft == 0)
+                    check(!userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
+                    check(app.installMaintenance.open().code == "PHONE_ACTIVE")
+                    check(dpm.getGlobalPrivateDnsMode(admin) == dns)
+                }
+                "phone_closed" -> {
+                    val app = targetContext.applicationContext as FocusDpcApplication
+                    check(dpm.isPackageSuspended(admin, "io.github.focusdpc.fixture"))
+                    check(!dpm.isPackageSuspended(admin, "io.github.focusdpc.test"))
+                    app.phone.change(Access.UPDATE, close = false)
+                    check(userManager.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
+                    check(app.phone.state().updatesLeft == 0)
+                }
+                "phone_restored" -> {
+                    check(!dpm.isPackageSuspended(admin, "io.github.focusdpc.fixture"))
                 }
                 "owner_maintenance" -> {
                     check(dpm.isDeviceOwnerApp(targetContext.packageName))

@@ -1,85 +1,59 @@
 package io.github.focusdpc
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.SystemClock
 import android.os.UserManager
-import android.provider.Settings
 import android.util.Log
 import java.util.concurrent.Executors
 
-/**
- * インストール禁止だけを操作するAndroid側の窓口です。Device Owner・DNS・削除禁止は変更しません。
- * 全ての呼出しを同じロックで直列化し、画面操作とPC操作・アラームの競合を防ぎます。
- */
 internal class InstallMaintenanceManager(context: Context) {
     private val app = context.applicationContext
-    private val storage = app.createDeviceProtectedStorageContext()
-    private val prefs = storage.getSharedPreferences("install_maintenance", Context.MODE_PRIVATE)
     private val dpm = requireNotNull(app.getSystemService(DevicePolicyManager::class.java))
     private val users = requireNotNull(app.getSystemService(UserManager::class.java))
-    private val alarms = requireNotNull(app.getSystemService(AlarmManager::class.java))
     private val admin = ComponentName(app, MyDeviceAdminReceiver::class.java)
-    private val alarmIntent: PendingIntent
-        get() = PendingIntent.getBroadcast(app, 0,
-            Intent(app, InstallMaintenanceReceiver::class.java).setAction(ACTION_EXPIRE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private val retryIntent: PendingIntent
-        get() = PendingIntent.getBroadcast(app, 1,
-            Intent(app, InstallMaintenanceReceiver::class.java).setAction(ACTION_RETRY),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-
-    private val controller = InstallMaintenanceController(object : InstallMaintenanceController.Backend {
-        override fun isOwner() = dpm.isDeviceOwnerApp(app.packageName)
+    private val guard = NewAppGuard(app, dpm, admin)
+    private val backend = object : WindowBackend(app, "install_maintenance", ACTION_EXPIRE, ACTION_RETRY) {
         override fun isBlocked() = users.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)
         override fun setBlocked(blocked: Boolean) {
             if (blocked) dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
             else dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
         }
-        override fun elapsedRealtime() = SystemClock.elapsedRealtime()
-        override fun bootCount() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
-        override fun load(): InstallMaintenanceController.Lease? {
-            if (!prefs.contains("pending")) {
-                check(prefs.all.isEmpty()) { "Incomplete maintenance record" }
-                return null
-            }
-            check(prefs.getBoolean("pending", false))
-            return InstallMaintenanceController.Lease(
-                prefs.getLong("started", -1), prefs.getLong("deadline", -1), prefs.getInt("boot", -1))
-        }
-        override fun save(lease: InstallMaintenanceController.Lease?) {
-            val edit = prefs.edit().clear()
-            if (lease != null) edit.putBoolean("pending", true).putLong("started", lease.started)
-                .putLong("deadline", lease.deadline).putInt("boot", lease.boot)
-            check(edit.commit()) { "Cannot persist maintenance deadline" }
-        }
-        override fun schedule(deadline: Long) {
-            check(Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
-                "Exact alarm permission is required before opening maintenance"
-            }
-            alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarmIntent)
-            alarms.cancel(retryIntent)
-        }
-        override fun cancel() {
-            alarms.cancel(alarmIntent)
-            alarms.cancel(retryIntent)
-        }
-        override fun retry() {
-            // 保存にも失敗して記録が読めない場合でも、次回は状態確認ではなく禁止操作を実行します。
-            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + 30_000L, retryIntent)
-        }
-    })
+    }
+    private val pc = InstallMaintenanceController(backend)
+    private val phone = InstallMaintenanceController(backend, PHONE_WINDOW)
+    private val controller get() = if (guard.active) phone else pc
 
-    fun open() = synchronized(LOCK) { report(controller.open()) }
-    fun status() = synchronized(LOCK) { report(controller.status()) }
-    fun close() = synchronized(LOCK) { report(controller.close()) }
-    fun onBoot() = synchronized(LOCK) { report(controller.onBoot()) }
+    fun open() = withLock {
+        if (guard.active) InstallMaintenanceController.Result(false, "PHONE_ACTIVE")
+        else report(pc.open())
+    }
+
+    fun openPhone(quota: DailyQuota) = withLock {
+        if (!backend.isOwner() || guard.active || pc.status().code != "BLOCKED") {
+            return@withLock InstallMaintenanceController.Result(false, "NOT_BLOCKED")
+        }
+        guard.begin()
+        try {
+            quota.start { phone.open() }
+        } finally {
+            if (backend.isBlocked()) guard.scan(finish = true)
+        }
+    }
+
+    fun closePhone() = withLock {
+        if (guard.active) close() else InstallMaintenanceController.Result(false, "NO_WINDOW")
+    }
+
+    fun status() = withLock { report(controller.status()) }
+    fun close() = withLock { report(controller.close()) }
+    fun onBoot() = withLock { report(controller.onBoot()) }
+    fun phoneActive() = withLock { guard.active }
+    fun suspended() = withLock { guard.suspended }
+    fun failedPackages() = withLock { guard.failed }
+    fun restorePackage(name: String) = withLock {
+        backend.isOwner() && !guard.active && guard.restore(name)
+    }
 
     /** DNS接続確認とは別のワーカーです。期限の復帰をネットワーク処理の後ろへ並べません。 */
     fun reconcileAsync(afterBoot: Boolean = false, forceClose: Boolean = false, onComplete: () -> Unit = {}) {
@@ -94,10 +68,18 @@ internal class InstallMaintenanceManager(context: Context) {
         }
     }
 
-    /** テスト後片付け専用。PCからの一時許可操作と後片付けが競合しないようにします。 */
     fun <T> withLock(action: () -> T): T = synchronized(LOCK) { action() }
 
     private fun report(result: InstallMaintenanceController.Result): InstallMaintenanceController.Result {
+        if (guard.active && result.code != "NOT_OWNER") {
+            try {
+                guard.scan(finish = result.code == "BLOCKED" || result.code == "FAILED_BLOCKED")
+            } catch (e: RuntimeException) {
+                Log.e("FocusDPC.Maintenance", "Cannot verify new packages", e)
+                backend.retry()
+                return InstallMaintenanceController.Result(false, "SCAN_FAILED")
+            }
+        }
         if (!result.success) Log.w("FocusDPC.Maintenance", "Maintenance: ${result.code}")
         return result
     }

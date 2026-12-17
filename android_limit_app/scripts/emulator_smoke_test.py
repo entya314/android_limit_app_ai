@@ -20,6 +20,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", default="emulator-5554", help="ADBのエミュレータ識別子")
+    parser.add_argument("--fixture", type=Path, help="新規アプリ停止も検証する場合に指定するテスト専用APK")
     args = parser.parse_args()
 
     # 実機を誤ってDevice Ownerにしないため、シリアルと端末情報の両方を確認します。
@@ -43,9 +44,9 @@ def main() -> int:
         if f"FOCUSDPC_TEST_PASS: {name}" not in output:
             raise RuntimeError(f"テストに失敗: {name}")
 
-    def maintenance(method: str) -> dict:
+    def maintenance(method: str, *extra: str) -> dict:
         output = adb("shell", "content", "call", "--user", "0", "--uri",
-                     "content://io.github.focusdpc.maintenance", "--method", method)
+                     "content://io.github.focusdpc.maintenance", "--method", method, *extra)
         match = re.search(r"payload=([A-Za-z0-9+/=]+)", output)
         if not match:
             raise RuntimeError(f"一時許可の応答が不正: {output}")
@@ -56,6 +57,8 @@ def main() -> int:
         return result
 
     owner_registered = False
+    fixture = "io.github.focusdpc.fixture"
+    fixture_installed = False
     tests_installed = False
     test_failure = None
     try:
@@ -87,6 +90,20 @@ def main() -> int:
         run_scenario("owner_apply")
         run_scenario("owner_repeat")
         run_scenario("owner_maintenance")
+        if args.fixture:
+            if adb("shell", "pm", "list", "packages", fixture).strip():
+                raise RuntimeError("既存のテスト用パッケージを検出しました")
+            run_scenario("phone_open")
+            print(adb("install", "-t", "-r", str(test_apk)), flush=True)
+            print(adb("install", "-t", str(args.fixture)), flush=True)
+            fixture_installed = True
+            status = maintenance("status")
+            if status["code"] != "PHONE_OPEN" or status["suspended"] != [fixture]:
+                raise RuntimeError("新規アプリの利用停止を確認できません")
+            maintenance("close")
+            run_scenario("phone_closed")
+            maintenance("restore", "--arg", fixture)
+            run_scenario("phone_restored")
         result = maintenance("open")
         if result["code"] != "OPENED" or not 0 < result["remainingSeconds"] <= 1800:
             raise RuntimeError("30分の一時許可を開始できませんでした。")
@@ -123,6 +140,8 @@ def main() -> int:
                 run_scenario("non_owner")
             except Exception as exception:
                 test_failure = test_failure or exception
+        if fixture_installed:
+            print(adb("uninstall", fixture, require_success=False), flush=True)
         if tests_installed:
             print(adb("uninstall", TEST_PACKAGE, require_success=False), flush=True)
 

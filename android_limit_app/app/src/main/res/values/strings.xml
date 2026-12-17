@@ -51,4 +51,32 @@
     <string name="line_browser_settings_unavailable">Androidの設定アプリから「ユーザー補助」を開いてください。</string>
     <string name="line_browser_hint">ユーザー補助の設定で手動で有効にしてください。LINE内部ブラウザの既知の画面を閉じます。外部ブラウザは対象外です。有効表示は実際の遮断成功を保証しません。</string>
     <string name="line_browser_service_description">LINE内部ブラウザの既知の画面を検出したとき、戻る操作を1回実行します。トーク・通話・他アプリでは実行しません。誤操作防止のため現在のウィンドウを確認します。画面の本文・URL・メッセージの読み取り、記録、送信は行いません。</string>
+    <string name="window_busy">ほかの一時許可を終了し、インストール禁止を確認してください。</string>
+    <string name="window_dns_required">先にNextDNSを設定し、ポリシーを適用してください。</string>
+    <string name="window_opened">10分間の一時許可を開始しました。</string>
+    <string name="window_closed">一時許可を終了しました。</string>
+    <string name="window_limit">本日の上限または待機時間中です。</string>
+    <string name="window_error">一時許可の処理に失敗しました（%1$s）。制限状態とアラームの許可を確認してください。</string>
+    <string name="dns_pending">NextDNSに復帰できません。接続を確認してください。自動で再試行します。</string>
+    <string name="install_pending">インストール禁止または新規アプリの確認を再試行しています。</string>
+    <string name="internet_title">ネット検索</string>
+    <string name="update_title">アプリ更新</string>
+    <string name="internet_open">NextDNSを10分間解除</string>
+    <string name="update_open">アプリ更新を10分間許可</string>
+    <string name="window_end">今すぐ制限に戻す</string>
+    <string name="window_confirm">一時許可を開始</string>
+    <string name="internet_prompt">10分間、Private DNSを「自動」にします。終了後は15分間、再解除できません。</string>
+    <string name="update_prompt">10分間、インストールを許可します。新規アプリは検知後に利用停止します。復旧にはPCが必要です。DNS設定は変わりません。</string>
+    <string name="confirm_prompt">%1$s
+
+本日あと%2$d回。途中で終了しても1回消費します。</string>
+    <string name="wait_seconds">あと%1$d秒</string>
+    <string name="daily_left">%1$s　今日あと%2$d回 / %3$d回</string>
+    <string name="time_left">残り %1$02d:%2$02d</string>
+    <string name="cooldown">再開まで %1$02d:%2$02d</string>
+    <string name="pc_active">PCから許可中　%1$s</string>
+    <string name="held_apps">利用停止中（PCで復旧）
+%1$s</string>
+    <string name="failed_apps">利用停止できなかったアプリ
+%1$s</string>
 </resources>

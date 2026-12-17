@@ -1,6 +1,6 @@
 # PCから30分だけインストールを許可する手順
 
-対象：FocusDPC **0.1.3-beta／versionCode 4**。Windows、USB接続、許可済みのUSBデバッグを使用します。
+対象：FocusDPC **0.1.4-beta／versionCode 5**。Windows、USB接続、許可済みのUSBデバッグを使用します。
 
 ## 動作
 
@@ -9,10 +9,22 @@
 - **30分後、スマホ側でインストール禁止へ戻します。PCを抜いたり、PCを終了したりしても期限管理はスマホで続きます。**
 - スマホの再起動時は、一時許可を終了して禁止へ戻します。プロセスの終了・本体の上書き更新では元の期限を引き継ぎます。
 - 許可中の再実行では期限を延長しません。端末の日時変更にも影響されない経過時間を使います。
-- スマホ画面の操作は「ポリシーを適用」「状態を更新」の2つのままです。「ポリシーを適用」は一時許可も終了します。
-- **許可中は新規インストールと更新の両方が可能です。** Playストアを隠す変更や、更新だけを選別する変更は含みません。
+- [スマホの10分更新枠](PHONE_ACCESS.md)はPC枠と排他です。先に終了してください。「ポリシーを適用」は一時許可も終了します。
+- **PC許可中は新規インストールと更新の両方が可能です。** Playストアを隠す変更や、更新だけを選別する変更は含みません。
 
-解除時間は `InstallMaintenanceController.kt` 内の `30L * 60L * 1000L` に固定しています。設定ファイル、PCツールの引数、Android側の引数で変更する入口はありません。
+解除時間は `InstallMaintenanceController.kt` 内の `30L * 60_000L` に固定しています。設定ファイル、PCツールの引数、Android側の引数で変更する入口はありません。
+
+## 0.1.3-betaからの更新
+
+1. 以前のPCで同じ署名鍵を使い、PolicyConfig.kt の NextDNS ホストを引き継いで 0.1.4-beta をビルドします。元のプロジェクトや署名鍵は保管してください。
+2. 対象のスマホだけをUSB接続し、既存の AllowInstall.cmd で30分枠を開きます。
+3. プロジェクトの android_limit_app で以下を実行し、Success を確認します。署名が異なるエラーが出たらアンインストールせず、以前の鍵を確認してください。
+
+```powershell
+adb -d install -t -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+4. BlockInstall.cmd で枠を閉じます。スマホで「状態を更新」を押して、Device Owner、NextDNSと各制限を確認します。Device Ownerの解除・再登録は不要です。
 
 ## 初回：0.1.1-betaから本体を更新する
 
@@ -74,7 +86,8 @@ requireNotNull(getSystemService(android.app.admin.DevicePolicyManager::class.jav
 | `AllowInstall.cmd` | 一時許可の開始。既に許可中なら残り時間だけ表示 |
 | `MaintenanceStatus.cmd` | 状態と、確認時点の残り秒数を表示 |
 | `BlockInstall.cmd` | 直ちにインストール禁止へ戻す |
-| `FocusDpcMaintenance.ps1` | 上の3ファイルから呼ぶ共通処理。時間指定の引数はありません |
+| `RestoreApp.cmd` | スマホ更新枠を閉じてから、状態表示の Suspended にあるパッケージ名を指定して個別に利用停止を解除 |
+| `FocusDpcMaintenance.ps1` | 上の4ファイルから呼ぶ共通処理。時間指定の引数はありません |
 
 ADBはPATH、または `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` から探します。表示はWindows PowerShellの文字コード差を避けるため英語です。`.cmd` はPC内の同梱スクリプトだけを起動します。
 
@@ -96,7 +109,7 @@ Android 12／12Lでは、正確なアラーム権限が必要になる場合が�
 ## 実装上の保護と確認事項
 
 - 解除命令はContentProviderで受け、DUMP権限と実際の呼出元UID（ADB shellの2000）を確認します。通常アプリはDUMP権限だけを持っていても実行できません。
-- PC認証はAndroidのADB接続許可とPCのADB鍵を使用します。スマホ画面にパスワードや解除ボタンは設けません。別の解除APKを追加インストールする方式ではありません。
+- PC認証はAndroidのADB接続許可とPCのADB鍵を使用します。PCの30分枠と停止アプリの復旧はスマホ画面から操作できません。別の解除APKを追加インストールする方式ではありません。
 - 予約と期限の保存が成功してから禁止を解除します。再制限は実際の状態を確認してから期限記録と予約を削除します。
 - 保存は画面ロック解除前も読める端末保護ストレージを使い、再起動時にも復帰処理を実行します。記録が不正なら禁止へ戻します。
 - 30分後の処理にはスリープ対応のAndroidアラームを使います。OSの実行遅延があり得るため秒単位の無遅延を保証するものではありません。期限前に開始済みのインストール処理は強制中断しません。

@@ -25,6 +25,10 @@ if case=='missing': print('Error: provider not found'); sys.exit(0)
 if case=='bad_payload': print('Result: Bundle[{payload=not-json}]'); sys.exit(0)
 if case=='native_failure': print('Error: transport disconnected',file=sys.stderr); sys.exit(1)
 result={'success':True,'code':'OPENED','remainingSeconds':1800}
+if case=='restore':
+    assert args[-3:]==['restore','--arg','io.github.focusdpc.fixture']
+    result.update(code='RESTORED',remainingSeconds=0)
+if case=='phone': result.update(code='PHONE_OPEN',suspended=['io.github.focusdpc.fixture'])
 if case=='already': result.update(code='OPEN',remainingSeconds=120)
 if case=='status': result.update(code='BLOCKED',remainingSeconds=0)
 if case=='close': result.update(code='BLOCKED',remainingSeconds=0)
@@ -58,7 +62,7 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
     assert result.returncode == 0, (result.stdout, result.stderr)
     print('PASS: Japanese Windows encoding with BOM detection')
     cases = [('open', 'Open', True), ('already', 'Open', True), ('status', 'Status', True),
-             ('close', 'Close', True), ('multiple', 'Open', False), ('missing', 'Open', False),
+             ('close', 'Close', True), ('restore', 'Restore', True), ('phone', 'Status', True), ('multiple', 'Open', False), ('missing', 'Open', False),
              ('bad_payload', 'Open', False), ('native_failure', 'Open', False),
              ('restore_failed', 'Open', False), ('not_owner', 'Open', False), ('unknown', 'Open', False)]
     with tempfile.TemporaryDirectory(prefix='focusdpc-pc-test-') as directory:
@@ -71,7 +75,8 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
             calls.write_text('')
             env = dict(os.environ, PATH=str(folder) + os.pathsep + os.environ['PATH'],
                        FOCUSDPC_TEST_CASE=case, FOCUSDPC_TEST_CALLS=str(calls))
-            result = subprocess.run([args.pwsh, '-NoProfile', '-File', str(script), '-Action', action],
+            extra = ['-PackageName','io.github.focusdpc.fixture'] if case == 'restore' else []
+            result = subprocess.run([args.pwsh, '-NoProfile', '-File', str(script), '-Action', action, *extra],
                                     env=env, capture_output=True, text=True, timeout=30, check=False)
             assert (result.returncode == 0) == success, (case, result.stdout, result.stderr)
             commands = [json.loads(line) for line in calls.read_text().splitlines()]
@@ -79,7 +84,10 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
             if case == 'multiple':
                 assert len(commands) == 1, 'Multiple devices must not receive a modification command'
             else:
-                assert commands[1][-1] == action.lower(), commands
+                assert commands[1][commands[1].index('--method')+1] == action.lower(), commands
+                if case == 'phone':
+                    assert 'Suspended: io.github.focusdpc.fixture' in result.stdout
+                    assert 'Both new installs' not in result.stdout
             print('PASS:', case)
         # 時間をPC引数で指定しようとした場合はADBを呼ぶ前に拒否されることを確認します。
         calls.write_text('')
@@ -87,7 +95,11 @@ if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
                                 env=env, capture_output=True, text=True, timeout=30, check=False)
         assert result.returncode != 0 and not calls.read_text()
         print('PASS: duration argument rejected')
-    print('13 PC-tool cases passed.')
+        result = subprocess.run([args.pwsh, '-NoProfile', '-File', str(script), '-Action', 'Restore',
+                                 '-PackageName', 'x.y;id'], env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode != 0 and len(calls.read_text().splitlines()) == 1
+        print('PASS: invalid package rejected')
+    print(f'{len(cases)+3} PC-tool cases passed.')
 
 
 if __name__ == '__main__':

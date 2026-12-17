@@ -33,6 +33,10 @@ class PolicyTaskRunner(context: Context) {
 
     fun applyPolicies() = submit { policyManager.applyPolicies() }
 
+    internal fun change(access: Access, close: Boolean) = submit {
+        (appContext as FocusDpcApplication).phone.change(access, close)
+    }
+
     private fun submit(operation: (() -> PolicyActionResult)?) {
         requireMainThread()
         if (state.busy) return // 連打や画面回転による二重適用を防ぎます。
@@ -45,9 +49,15 @@ class PolicyTaskRunner(context: Context) {
                 Log.e("FocusDPC.Worker", "Unexpected policy error", exception)
                 PolicyActionResult(appContext.getString(R.string.operation_failed))
             }
+            val phone = try {
+                (appContext as FocusDpcApplication).phone.state()
+            } catch (e: RuntimeException) {
+                Log.e("FocusDPC.Worker", "Cannot read phone access", e)
+                null
+            }
             val status = policyManager.readStatus()
             appContext.mainExecutor.execute {
-                publish(PolicyUiState(status, false, result ?: state.actionResult))
+                publish(PolicyUiState(status, false, result ?: state.actionResult, phone))
             }
         }
     }

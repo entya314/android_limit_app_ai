@@ -19,19 +19,31 @@ class InstallMaintenanceProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         checkShellCaller()
-        require(arg == null && (extras == null || extras.isEmpty)) { "Arguments are not supported" }
+        require(extras == null || extras.isEmpty)
+        require(if (method == "restore") !arg.isNullOrBlank() else arg == null)
         // 呼出元の確認後、FocusDPC自身の権限で管理APIを実行します。
         val identity = Binder.clearCallingIdentity()
         try {
             val app = requireNotNull(context).applicationContext as FocusDpcApplication
+            val manager = app.installMaintenance
             val result = when (method) {
                 "open" -> app.installMaintenance.open()
-                "status" -> app.installMaintenance.status()
+                "status" -> manager.withLock {
+                    val status = manager.status()
+                    if (status.code == "OPEN" && manager.phoneActive()) status.copy(code = "PHONE_OPEN")
+                    else status
+                }
+                "restore" -> {
+                    val success = manager.restorePackage(requireNotNull(arg))
+                    InstallMaintenanceController.Result(success, if (success) "RESTORED" else "NOT_RESTORED")
+                }
                 "close" -> app.installMaintenance.close()
                 else -> throw IllegalArgumentException("Unknown maintenance command")
             }
             val json = JSONObject().put("success", result.success).put("code", result.code)
-                .put("remainingSeconds", result.remainingSeconds).toString()
+                .put("remainingSeconds", result.remainingSeconds)
+                .put("suspended", org.json.JSONArray(manager.suspended().sorted()))
+                .put("failed", org.json.JSONArray(manager.failedPackages().sorted())).toString()
             // contentコマンドのBundle表示に含まれる記号やロケールに左右されない応答形式です。
             return Bundle().apply {
                 putString("payload", Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))

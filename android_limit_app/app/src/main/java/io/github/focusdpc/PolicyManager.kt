@@ -89,7 +89,9 @@ class PolicyManager(
         ownerError()?.let { return it }
         val steps = mutableListOf<PolicyStepResult>()
 
-        val dnsResult = configurePrivateDns()
+        val restored = (appContext as FocusDpcApplication).phone.finishDns()
+        val dnsResult = if (restored.success) configurePrivateDns() else PolicyStepResult(
+            appContext.getString(R.string.label_nextdns), false, appContext.getString(R.string.dns_pending))
         steps += dnsResult
         if (dnsResult.success) {
             steps += runStep(R.string.label_dns_restriction) {
